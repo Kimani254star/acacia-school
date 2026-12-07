@@ -47,7 +47,7 @@
 
   /* deleted / suspended companies are blocked (fails open if the cloud can't be reached) */
   async function gate(cid, login) {
-    try { if (/^(deleted|deactivated)$/.test(String(await rpc('acx_account_state', { p_company: low(cid), p_login: low(login) })))) return 'This company account has been deactivated or removed. Contact Acacia support.'; } catch (e) {}
+    try { if ((await rpc('acx_account_state', { p_company: low(cid), p_login: low(login) })) === 'deleted') return 'This account was removed by Acacia support.'; } catch (e) {}
     try {
       var r = await req('acacia_company_status?select=status&company_id=eq.' + enc(cid));
       if (r.ok) { var j = await r.json(); var s = j[0] && j[0].status; if (s === 'pending') return 'Your company is waiting for approval by Acacia support. You will be able to sign in as soon as it is approved.'; if (s && s !== 'active') return 'Your company account is "' + s + '". Please contact Acacia support.'; }
@@ -76,29 +76,6 @@
 
   async function signIn(email, pass, company) {
     email = low(email);
-    /* passwords are checked inside Postgres (acx_login); the browser never sees a hash */
-    var rows;
-    try { rows = await rpc('acx_login', { p_email: email, p_password: pass, p_company: company || null }); }
-    catch (e) { if (e.code === 'missing') return signInLegacy(email, pass, company); throw e; }   /* acx_login not installed yet: remove this line once step2_secure_login.sql is run */
-    if (!Array.isArray(rows) || !rows.length) return null;
-    return finishSignIn(rows, email);
-  }
-
-  async function finishSignIn(ok, email) {
-    var row = ok[0];
-    if (ok.length > 1) {
-      var pick = w.prompt('This login belongs to more than one company:\n' + ok.map(function (x, n) { return (n + 1) + '. ' + ((x.data && x.data.companyName) || x.company_id) + ' (' + x.company_id + ')'; }).join('\n') + '\n\nType the number to open:', '1');
-      row = ok[(parseInt(pick, 10) || 1) - 1] || ok[0];
-    }
-    var msg = await gate(row.company_id, email); if (msg) throw err('blocked', msg);
-    try { if (row.session && w.AcxSession) w.AcxSession.add(row.session); } catch (e) {}   /* session token for row-level security */
-    var d = row.data || {};
-    return { companyId: row.company_id, company: d.companyName || '', name: d.fullName || d.username || email.split('@')[0], email: email, role: mapRole(d.role, d) };
-  }
-
-  /* OLD path (reads the hash into the browser). Only used until acx_login exists. */
-  async function signInLegacy(email, pass, company) {
-    email = low(email);
     var r = await req('app_accounts?select=login_id,username,company_id,data&login_id=eq.' + enc(email));
     if (!r.ok) throw err('offline', 'Could not read accounts (' + r.status + '). Run acacia_apps_cloud.sql in Supabase.');
     var rows = await r.json(), ok = [], cn = low(company);
@@ -111,6 +88,7 @@
       row = ok[(parseInt(pick, 10) || 1) - 1] || ok[0];
     }
     var msg = await gate(row.company_id, email); if (msg) throw err('blocked', msg);
+    try { if (w.AcxSession) await w.AcxSession.start(email, pass, row.company_id); } catch (e) {}
     var d = row.data || {};
     return { companyId: row.company_id, company: d.companyName || '', name: d.fullName || d.username || email.split('@')[0], email: email, role: mapRole(d.role, d), passwordHash: d.passwordHash, passwordSalt: d.passwordSalt };
   }
@@ -118,6 +96,7 @@
   async function register(o) {
     var salt = newSalt(), h = await hash(o.password, salt);
     var id = await rpc('acx_register_company', { p_company: o.company, p_name: o.name, p_email: low(o.email), p_hash: h, p_salt: salt, p_app: cfg.app, p_plan: o.plan || '', p_billing: o.billing || 'monthly' });
+    try { if (w.AcxSession) await w.AcxSession.start(o.email, o.password, id); } catch (e) {}
     var blocked = await gate(id, o.email);
     return { companyId: id, passwordHash: h, passwordSalt: salt, blocked: blocked };
   }
@@ -137,7 +116,6 @@
     try {
       var list = JSON.parse(localStorage.getItem(usersKey) || '[]');
       var rec = { companyId: u.companyId, company: u.company, name: u.name, email: low(u.email), role: u.role, passwordHash: u.passwordHash, passwordSalt: u.passwordSalt };
-      Object.keys(rec).forEach(function (k) { if (rec[k] === undefined) delete rec[k]; });
       var i = list.findIndex(function (x) { return low(x.email) === rec.email && x.companyId === rec.companyId; });
       if (i > -1) { list[i] = Object.assign({}, list[i], rec); delete list[i].password; } else list.push(rec);
       rawSet.call(localStorage, usersKey, JSON.stringify(list));
