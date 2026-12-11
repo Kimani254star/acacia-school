@@ -1,6 +1,11 @@
-# Acacia School changes (7 Dec 2026)
+# Acacia School changes (9 Dec 2026)
 
-- New Dashboard in the same format as the Acacia Inventory / CRM / Mail / Meet / Hospital dashboard: greeting, 7D / 30D / 90D / 12M / Custom range, Export (payments CSV) and Add student buttons, lime Fees collected card, Students present today, Profit and Admissions leads cards, Fee collection chart (this period vs previous), dark Attendance today panel by class, Notice board, Upcoming events, Fees awaiting payment, School overview (students, teachers, faculty on leave, library titles) and Quick actions (only the ones the selected portal can open). Light and dark mode both work.
-- "Manage dashboard content" (Notices and Events forms) stays below the dashboard. The Reports page is untouched.
-- Files changed: acacia-dashboard.js (new), app.js (Dashboard page uses the new dashboard), index.html (loads Font Awesome and acacia-dashboard.js).
-- No change to how school records are stored.
+- Dashboard rebuilt in the same format as the CRM dashboard: greeting with your first name, 7D / 30D / 90D / 12M / Custom range, Admissions and lime New student buttons, lime Fee collection card (full amounts), Expenses, Fees awaiting payment and Students present today cards, Fee collection chart (this period vs previous), dark Attendance by class panel with net fees minus expenses, Notice board, Upcoming events, Faculty on leave, Admissions and Quick actions.
+- "Manage dashboard content" (Notices and Events) is still under the dashboard. The Reports page is unchanged.
+- Landing page: this app uses its own landing.html, so there was no dead Vercel landing to remove.
+- Files changed: app.js only.
+
+## Dashboard period filter
+- The 7D/30D/90D/12M/Custom pills on the School dashboard are now a dropdown: This financial year, Last financial year, Year to date, This month, Last month, This quarter, Last quarter, Last 30 days, Last 90 days, Last 12 months, This week, Today, All time, Custom range. From/To dates beside it show the selected range; editing them switches to Custom range.
+- Financial year starts in October unless S.fiscalStartMonth (1-12) or S.fiscalYear (month name) is set; quarters follow the financial year. Default stays Last 30 days.
+- File changed: app.js.
